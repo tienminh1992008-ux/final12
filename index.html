@@ -1,0 +1,2443 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Phân Tích Cách Tập Đoàn Google Áp Dụng Tư Duy Thiết Kế</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,600&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/TextPlugin.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg-stage: #F8F9FA;
+      --bg-outer: #E8EAED;
+      --surface: #FFFFFF;
+      --ink-primary: #202124;
+      --ink-secondary: #5F6368;
+      --ink-muted: #80868B;
+      --border-subtle: rgba(0, 0, 0, 0.06);
+      --border-strong: rgba(0, 0, 0, 0.11);
+      --g-blue: #4285F4;
+      --g-red: #EA4335;
+      --g-yellow: #FBBC05;
+      --g-green: #34A853;
+      --g-blue-soft: rgba(66, 133, 244, 0.10);
+      --g-red-soft: rgba(234, 67, 53, 0.10);
+      --g-yellow-soft: rgba(251, 188, 5, 0.14);
+      --g-green-soft: rgba(52, 168, 83, 0.10);
+      --radius-card: 24px;
+      --shadow-card: 0 2px 6px rgba(32, 33, 36, 0.03), 0 10px 28px rgba(32, 33, 36, 0.05);
+      --shadow-card-hover: 0 6px 16px rgba(32, 33, 36, 0.06), 0 18px 40px rgba(32, 33, 36, 0.08);
+      --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-outer);
+      font-family: var(--font-sans);
+      color: var(--ink-primary);
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    /* Viewport & 1920x1080 Stage */
+    #viewport {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 45%, #F1F3F4 0%, #DADCE0 100%);
+    }
+
+    #deck-stage {
+      width: 1920px;
+      height: 1080px;
+      position: relative;
+      overflow: hidden;
+      background: var(--bg-stage);
+      transform-origin: center center;
+      box-shadow: 0 24px 80px rgba(32, 33, 36, 0.18);
+      border-radius: 6px;
+    }
+
+    /* Ambient Background Layer (z-index: 0 strictly behind text) */
+    .ambient-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .ambient-blob {
+      position: absolute;
+      border-radius: 50%;
+      opacity: 0.12;
+      filter: blur(80px);
+      will-change: transform;
+    }
+
+    .blob-blue { width: 620px; height: 620px; background: var(--g-blue); top: -180px; left: -140px; animation: floatSlow 18s ease-in-out infinite alternate; }
+    .blob-red { width: 520px; height: 520px; background: var(--g-red); bottom: -180px; left: 26%; animation: floatSlow 22s ease-in-out infinite alternate-reverse; }
+    .blob-yellow { width: 540px; height: 540px; background: var(--g-yellow); top: -140px; right: 12%; animation: floatSlow 20s ease-in-out infinite alternate; }
+    .blob-green { width: 600px; height: 600px; background: var(--g-green); bottom: -200px; right: -120px; animation: floatSlow 24s ease-in-out infinite alternate-reverse; }
+
+    /* Subtle Swiss Hairline Grid Overlay */
+    .grid-hairline {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background-image:
+        linear-gradient(to right, rgba(32, 33, 36, 0.025) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(32, 33, 36, 0.025) 1px, transparent 1px);
+      background-size: 96px 96px;
+    }
+
+    /* Top Progress Bar inside Stage */
+    #top-progress {
+      position: absolute;
+      top: 0;
+      left: 0;
+      height: 5px;
+      width: 100%;
+      background: rgba(0, 0, 0, 0.04);
+      z-index: 20;
+    }
+
+    #top-progress-fill {
+      height: 100%;
+      width: 6.25%;
+      background: linear-gradient(90deg, var(--g-blue) 0%, var(--g-red) 35%, var(--g-yellow) 70%, var(--g-green) 100%);
+      transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Slides Container */
+    .slide {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      padding: 64px 96px 88px 96px;
+      display: flex;
+      flex-direction: column;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .slide.active {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+    }
+
+    /* Slide Header */
+    .slide-header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      margin-bottom: 32px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border-subtle);
+      flex-shrink: 0;
+    }
+
+    .header-left {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .section-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--g-blue);
+    }
+
+    .section-tag .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--g-blue);
+      display: inline-block;
+    }
+
+    .slide-title {
+      font-size: 44px;
+      font-weight: 800;
+      line-height: 1.15;
+      letter-spacing: -0.025em;
+      color: var(--ink-primary);
+    }
+
+    .slide-subtitle {
+      font-size: 22px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      line-height: 1.4;
+      margin-top: 4px;
+    }
+
+    .folio-num {
+      font-family: var(--font-mono);
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+      padding: 8px 16px;
+      background: var(--surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 999px;
+    }
+
+    /* Slide Main Content Area */
+    .slide-body {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    /* Card System */
+    .card {
+      background: var(--surface);
+      border-radius: var(--radius-card);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-card);
+      padding: 28px 32px;
+      display: flex;
+      flex-direction: column;
+      transition: box-shadow 0.28s ease, border-color 0.28s ease;
+      transform-style: preserve-3d;
+      will-change: transform;
+    }
+
+    .card:hover {
+      box-shadow: var(--shadow-card-hover);
+      border-color: var(--border-strong);
+    }
+
+    .card-title {
+      font-size: 26px;
+      font-weight: 700;
+      line-height: 1.25;
+      color: var(--ink-primary);
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .card-text {
+      font-size: 22px;
+      font-weight: 400;
+      line-height: 1.45;
+      color: var(--ink-secondary);
+    }
+
+    .card-text strong {
+      color: var(--ink-primary);
+      font-weight: 700;
+    }
+
+    /* Emoji micro-animation */
+    .icon-float {
+      display: inline-block;
+      animation: iconBob 3.6s ease-in-out infinite;
+    }
+
+    .icon-badge {
+      width: 52px;
+      height: 52px;
+      border-radius: 16px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 26px;
+      flex-shrink: 0;
+    }
+
+    .bg-blue-soft { background: var(--g-blue-soft); }
+    .bg-red-soft { background: var(--g-red-soft); }
+    .bg-yellow-soft { background: var(--g-yellow-soft); }
+    .bg-green-soft { background: var(--g-green-soft); }
+
+    .accent-top-blue { border-top: 4px solid var(--g-blue); }
+    .accent-top-red { border-top: 4px solid var(--g-red); }
+    .accent-top-yellow { border-top: 4px solid var(--g-yellow); }
+    .accent-top-green { border-top: 4px solid var(--g-green); }
+
+    .accent-left-blue { border-left: 5px solid var(--g-blue); }
+    .accent-left-red { border-left: 5px solid var(--g-red); }
+    .accent-left-yellow { border-left: 5px solid var(--g-yellow); }
+    .accent-left-green { border-left: 5px solid var(--g-green); }
+
+    /* Media Frame */
+    .media-frame {
+      background: var(--surface);
+      border-radius: var(--radius-card);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    .media-frame img {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .media-frame.cover img { object-fit: cover; }
+    .media-frame.contain img { object-fit: contain; padding: 16px; }
+
+    /* ================= SLIDE-SPECIFIC LAYOUTS ================= */
+
+    /* SLIDE 1: Hero Center */
+    .hero-wrap {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 32px;
+      padding: 0 80px;
+    }
+
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 28px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--ink-primary);
+      box-shadow: var(--shadow-card);
+    }
+
+    .hero-title {
+      font-size: 64px;
+      font-weight: 800;
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+      color: var(--ink-primary);
+      max-width: 1460px;
+    }
+
+    .hero-title span.g-accent {
+      background: linear-gradient(90deg, var(--g-blue), var(--g-red), var(--g-yellow), var(--g-green));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .hero-subtitle {
+      font-size: 28px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      max-width: 1180px;
+      line-height: 1.45;
+    }
+
+    .google-search-bar {
+      margin-top: 12px;
+      width: 920px;
+      height: 82px;
+      background: var(--surface);
+      border-radius: 999px;
+      border: 1px solid rgba(32, 33, 36, 0.12);
+      box-shadow: 0 8px 32px rgba(66, 133, 244, 0.12), 0 2px 8px rgba(0, 0, 0, 0.04);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 32px;
+      gap: 20px;
+    }
+
+    .search-left {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      font-size: 26px;
+      font-weight: 500;
+      color: var(--ink-primary);
+    }
+
+    .search-cursor {
+      display: inline-block;
+      width: 3px;
+      height: 30px;
+      background: var(--g-blue);
+      vertical-align: middle;
+      margin-left: 2px;
+      animation: blink 0.9s steps(1) infinite;
+    }
+
+    .google-dots {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .g-dot {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      animation: dotWave 1.6s ease-in-out infinite;
+    }
+
+    .g-dot:nth-child(1) { background: var(--g-blue); animation-delay: 0s; }
+    .g-dot:nth-child(2) { background: var(--g-red); animation-delay: 0.15s; }
+    .g-dot:nth-child(3) { background: var(--g-yellow); animation-delay: 0.3s; }
+    .g-dot:nth-child(4) { background: var(--g-green); animation-delay: 0.45s; }
+
+    /* SLIDE 2: Intro + 7 Bento Cards (12-col grid) */
+    .intro-banner {
+      background: var(--surface);
+      border: 1px solid var(--border-subtle);
+      border-left: 6px solid var(--g-blue);
+      border-radius: 20px;
+      padding: 22px 32px;
+      margin-bottom: 28px;
+      font-size: 24px;
+      line-height: 1.45;
+      color: var(--ink-secondary);
+      box-shadow: var(--shadow-card);
+    }
+
+    .intro-banner strong { color: var(--ink-primary); }
+
+    .bento-7 {
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      gap: 24px;
+      flex: 1;
+      align-items: stretch;
+    }
+
+    .bento-7 .card:nth-child(-n+4) { grid-column: span 3; }
+    .bento-7 .card:nth-child(n+5) { grid-column: span 4; }
+
+    .bento-num {
+      font-family: var(--font-mono);
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--ink-muted);
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    /* SLIDE 3: Split 55 / 45 */
+    .split-55-45 {
+      display: grid;
+      grid-template-columns: 55fr 45fr;
+      gap: 36px;
+      flex: 1;
+      align-items: stretch;
+    }
+
+    .col-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      justify-content: space-between;
+    }
+
+    .milestone-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      align-items: stretch;
+    }
+
+    .quote-card {
+      background: linear-gradient(135deg, #FFFFFF 0%, #F1F6FE 100%);
+      border: 1px solid rgba(66, 133, 244, 0.22);
+      border-left: 6px solid var(--g-blue);
+      border-radius: var(--radius-card);
+      padding: 28px 32px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .quote-label {
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--g-blue);
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+
+    .quote-text {
+      font-size: 25px;
+      font-weight: 700;
+      font-style: italic;
+      line-height: 1.4;
+      color: var(--ink-primary);
+    }
+
+    .pill-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+
+    .pill-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 20px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 999px;
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--ink-primary);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.03);
+    }
+
+    /* SLIDE 4: Ecosystem 2x4 Grid + Square Image */
+    .eco-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 20px;
+      align-items: stretch;
+      height: 100%;
+    }
+
+    .eco-card {
+      padding: 20px 24px;
+      flex-direction: row;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .eco-card .card-title {
+      font-size: 23px;
+      margin-bottom: 4px;
+    }
+
+    .eco-card .card-text {
+      font-size: 20px;
+    }
+
+    /* SLIDE 5: 42% / 58% 5 Steps */
+    .split-42-58 {
+      display: grid;
+      grid-template-columns: 42fr 58fr;
+      gap: 36px;
+      flex: 1;
+      align-items: stretch;
+    }
+
+    .steps-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      justify-content: space-between;
+    }
+
+    .step-row-card {
+      padding: 18px 26px;
+      flex-direction: row;
+      align-items: center;
+      gap: 20px;
+      flex: 1;
+    }
+
+    .step-num-pill {
+      font-family: var(--font-mono);
+      font-size: 18px;
+      font-weight: 700;
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    /* SLIDE 6: 45% / 55% Design Sprint */
+    .split-45-55 {
+      display: grid;
+      grid-template-columns: 45fr 55fr;
+      gap: 36px;
+      flex: 1;
+      align-items: stretch;
+    }
+
+    .sprint-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 24px;
+      align-items: stretch;
+      height: 100%;
+    }
+
+    .sprint-phase {
+      font-family: var(--font-mono);
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--g-blue);
+      margin-bottom: 8px;
+    }
+
+    /* SLIDE 7 & 11: 3 Equal Columns */
+    .grid-3-col {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 28px;
+      flex: 1;
+      align-items: stretch;
+    }
+
+    .feature-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      margin-top: 14px;
+    }
+
+    .feature-list li {
+      font-size: 22px;
+      line-height: 1.45;
+      color: var(--ink-secondary);
+      padding-left: 28px;
+      position: relative;
+    }
+
+    .feature-list li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 12px;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--g-blue);
+    }
+
+    .feature-list.red-dots li::before { background: var(--g-red); }
+    .feature-list.green-dots li::before { background: var(--g-green); }
+    .feature-list.yellow-dots li::before { background: var(--g-yellow); }
+
+    .feature-list li strong { color: var(--ink-primary); }
+
+    /* SLIDE 8: 5 Cards (3 Top, 2 Bottom Centered) */
+    .grid-5-centered {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 26px;
+      flex: 1;
+      align-items: stretch;
+    }
+
+    .grid-5-centered .card:nth-child(1) { grid-column: 1 / span 2; }
+    .grid-5-centered .card:nth-child(2) { grid-column: 3 / span 2; }
+    .grid-5-centered .card:nth-child(3) { grid-column: 5 / span 2; }
+    .grid-5-centered .card:nth-child(4) { grid-column: 2 / span 2; }
+    .grid-5-centered .card:nth-child(5) { grid-column: 4 / span 2; }
+
+    /* SLIDE 9: Chart + Big KPI Numbers */
+    .chart-card {
+      padding: 32px;
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+    }
+
+    .chart-wrap {
+      flex: 1;
+      min-height: 0;
+      position: relative;
+      margin-top: 16px;
+    }
+
+    .kpi-big-num {
+      font-family: var(--font-mono);
+      font-size: 46px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+      margin-top: 6px;
+    }
+
+    .kpi-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      align-items: stretch;
+    }
+
+    /* SLIDE 10: Segment Breakdown + Callout */
+    .slide10-top {
+      display: grid;
+      grid-template-columns: 56fr 44fr;
+      gap: 28px;
+      flex: 1;
+      min-height: 0;
+      margin-bottom: 24px;
+      align-items: stretch;
+    }
+
+    .segment-list {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+      align-items: stretch;
+    }
+
+    .segment-card {
+      padding: 18px 24px;
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .segment-val {
+      font-family: var(--font-mono);
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--ink-primary);
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .growth-pill {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: var(--g-green-soft);
+      color: #1E7E34;
+      margin-left: 8px;
+    }
+
+    .callout-box {
+      background: #FEF7E0;
+      border: 1px solid rgba(251, 188, 5, 0.45);
+      border-left: 6px solid var(--g-yellow);
+      border-radius: 20px;
+      padding: 20px 28px;
+      font-size: 22px;
+      line-height: 1.45;
+      color: var(--ink-primary);
+      flex-shrink: 0;
+    }
+
+    /* SLIDE 12 & 14: Split 50 / 50 */
+    .split-50-50 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 32px;
+      flex: 1;
+      align-items: stretch;
+    }
+
+    /* SLIDE 13: 3x2 KPI Grid */
+    .grid-3x2 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(2, 1fr);
+      gap: 26px;
+      flex: 1;
+      align-items: stretch;
+    }
+
+    .kpi-arrow {
+      margin-top: auto;
+      padding-top: 16px;
+      border-top: 1px solid var(--border-subtle);
+      font-size: 22px;
+      font-weight: 600;
+      color: var(--g-blue);
+    }
+
+    /* SLIDE 15: 5 Lessons + Big Quote */
+    .grid-5-col {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 22px;
+      align-items: stretch;
+      margin-bottom: 28px;
+      flex: 1;
+    }
+
+    .lesson-num {
+      font-family: var(--font-mono);
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--g-blue);
+      margin-bottom: 12px;
+    }
+
+    .closing-quote {
+      background: linear-gradient(135deg, #202124 0%, #2D3138 100%);
+      color: #FFFFFF;
+      border-radius: var(--radius-card);
+      padding: 36px 48px;
+      box-shadow: 0 16px 42px rgba(32, 33, 36, 0.16);
+      flex-shrink: 0;
+    }
+
+    .closing-quote .quote-label {
+      color: var(--g-yellow);
+      margin-bottom: 12px;
+    }
+
+    .closing-quote p {
+      font-size: 28px;
+      font-weight: 600;
+      line-height: 1.45;
+      color: #FFFFFF;
+    }
+
+    /* SLIDE 16: References 60% / Thank You 40% */
+    .split-60-40 {
+      display: grid;
+      grid-template-columns: 60fr 40fr;
+      gap: 36px;
+      flex: 1;
+      align-items: stretch;
+    }
+
+    .ref-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      margin-top: 14px;
+    }
+
+    .ref-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 16px;
+      font-size: 22px;
+      line-height: 1.4;
+      color: var(--ink-secondary);
+      padding: 14px 18px;
+      background: var(--bg-stage);
+      border-radius: 14px;
+      border: 1px solid var(--border-subtle);
+    }
+
+    .ref-idx {
+      font-family: var(--font-mono);
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--g-blue);
+      flex-shrink: 0;
+    }
+
+    .thanks-card {
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 28px;
+      background: linear-gradient(160deg, #FFFFFF 0%, #F1F6FE 100%);
+    }
+
+    .qa-box {
+      padding: 18px 42px;
+      border-radius: 999px;
+      background: var(--ink-primary);
+      color: #FFFFFF;
+      font-family: var(--font-mono);
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+    }
+
+    /* ================= VIEWPORT OVERLAY CONTROLS ================= */
+    .side-nav-btn {
+      position: fixed;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 80;
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      border: 1px solid rgba(32, 33, 36, 0.12);
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(10px);
+      color: var(--ink-primary);
+      font-size: 30px;
+      line-height: 1;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
+      transition: transform 0.2s ease, background 0.2s ease, opacity 0.2s ease;
+    }
+
+    .side-nav-btn:hover {
+      background: #FFFFFF;
+      transform: translateY(-50%) scale(1.08);
+    }
+
+    .side-nav-btn:disabled {
+      opacity: 0.28;
+      cursor: default;
+      pointer-events: none;
+    }
+
+    #btn-prev { left: 18px; }
+    #btn-next { right: 18px; }
+
+    /* Bottom Floating Dock */
+    #control-dock {
+      position: fixed;
+      bottom: 18px;
+      right: 24px;
+      z-index: 90;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(32, 33, 36, 0.1);
+      border-radius: 999px;
+      box-shadow: 0 8px 28px rgba(32, 33, 36, 0.12);
+    }
+
+    .dock-btn {
+      height: 36px;
+      padding: 0 14px;
+      border: none;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+
+    .dock-btn:hover, .dock-btn.active {
+      background: var(--g-blue-soft);
+      color: var(--g-blue);
+    }
+
+    #slide-counter {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink-secondary);
+      padding: 0 10px;
+      font-variant-numeric: tabular-nums;
+      border-left: 1px solid var(--border-subtle);
+      border-right: 1px solid var(--border-subtle);
+    }
+
+    /* Speaker Notes Drawer */
+    #notes-drawer {
+      position: fixed;
+      left: 50%;
+      bottom: 72px;
+      transform: translateX(-50%) translateY(20px);
+      width: min(920px, calc(100vw - 48px));
+      max-height: 240px;
+      background: rgba(32, 33, 36, 0.96);
+      backdrop-filter: blur(16px);
+      color: #F8F9FA;
+      border-radius: 20px;
+      padding: 20px 28px;
+      z-index: 95;
+      box-shadow: 0 20px 56px rgba(0, 0, 0, 0.35);
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease, visibility 0.25s ease;
+      overflow-y: auto;
+    }
+
+    #notes-drawer.open {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .notes-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--g-yellow);
+    }
+
+    .notes-close {
+      background: rgba(255, 255, 255, 0.12);
+      border: none;
+      color: #FFFFFF;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      cursor: pointer;
+      font-size: 15px;
+    }
+
+    #notes-content {
+      font-size: 15px;
+      line-height: 1.6;
+      color: #E8EAED;
+    }
+
+    /* Grid Overview Modal */
+    #overview-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(32, 33, 36, 0.78);
+      backdrop-filter: blur(12px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 32px;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 0.25s ease, visibility 0.25s ease;
+    }
+
+    #overview-modal.open {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+    }
+
+    .overview-panel {
+      width: min(1240px, 96vw);
+      max-height: 88vh;
+      background: var(--bg-stage);
+      border-radius: 24px;
+      padding: 28px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.35);
+      overflow: hidden;
+    }
+
+    .overview-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .overview-header h3 {
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--ink-primary);
+    }
+
+    .overview-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .overview-item {
+      background: var(--surface);
+      border: 2px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 16px;
+      text-align: left;
+      cursor: pointer;
+      transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .overview-item:hover {
+      border-color: var(--g-blue);
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-card);
+    }
+
+    .overview-item.current {
+      border-color: var(--g-blue);
+      background: #F1F6FE;
+    }
+
+    .overview-num {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--g-blue);
+    }
+
+    .overview-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink-primary);
+      line-height: 1.35;
+    }
+
+    .overview-sec {
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    /* Keyframes */
+    @keyframes floatSlow {
+      0% { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(40px, 30px) scale(1.08); }
+    }
+
+    @keyframes iconBob {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-4px); }
+    }
+
+    @keyframes dotWave {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-7px); }
+    }
+
+    @keyframes blink {
+      0%, 50% { opacity: 1; }
+      51%, 100% { opacity: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div id="viewport">
+    <main id="deck-stage" aria-live="polite">
+      <!-- Background Layer (z-index: 0) -->
+      <div class="ambient-layer" aria-hidden="true">
+        <div class="ambient-blob blob-blue"></div>
+        <div class="ambient-blob blob-red"></div>
+        <div class="ambient-blob blob-yellow"></div>
+        <div class="ambient-blob blob-green"></div>
+      </div>
+      <div class="grid-hairline" aria-hidden="true"></div>
+      <div id="top-progress"><div id="top-progress-fill"></div></div>
+
+      <!-- ==================== SLIDE 1: TRANG BÌA ==================== -->
+      <section class="slide active" data-title="Trang bìa: Google & Tư duy thiết kế" data-section="Mở đầu">
+        <div class="hero-wrap">
+          <div class="hero-badge anim-item">
+            <span class="icon-float">🚀</span> CASE STUDY QUẢN TRỊ & ĐỔI MỚI SÁNG TẠO
+          </div>
+          <h1 class="hero-title anim-item">
+            PHÂN TÍCH CÁCH TẬP ĐOÀN <span class="g-accent">GOOGLE</span> ÁP DỤNG TƯ DUY THIẾT KẾ
+          </h1>
+          <p class="hero-subtitle anim-item">
+            Để phát triển đột phá và đạt được thành công bền vững trên quy mô toàn cầu <span class="icon-float">🌍</span>
+          </p>
+          <div class="google-search-bar anim-item" aria-label="Thanh tìm kiếm Google mô phỏng">
+            <div class="search-left">
+              <span id="typed-search"></span><span class="search-cursor"></span>
+            </div>
+            <div class="google-dots" aria-hidden="true">
+              <span class="g-dot"></span>
+              <span class="g-dot"></span>
+              <span class="g-dot"></span>
+              <span class="g-dot"></span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 2: MỞ ĐẦU & LỘ TRÌNH 7 PHẦN ==================== -->
+      <section class="slide" data-title="Mở đầu & Lộ trình 7 phần" data-section="Lộ trình">
+        <header class="slide-header">
+          <div class="header-left">
+            <span class="section-tag"><span class="dot"></span>Mở đầu & Tổng quan</span>
+            <h2 class="slide-title">Lộ Trình Phân Tích 7 Phần</h2>
+          </div>
+          <span class="folio-num">02 / 16</span>
+        </header>
+        <div class="slide-body">
+          <div class="intro-banner anim-item">
+            Tư duy thiết kế (<strong>Design Thinking</strong>) & <strong>Design Sprint</strong> giúp Google thấu hiểu hành vi người dùng, thử nghiệm thực tế và tạo ra những sản phẩm đơn giản, hữu ích trên quy mô toàn cầu.
+          </div>
+          <div class="bento-7">
+            <article class="card card-tilt accent-top-blue anim-item">
+              <div class="bento-num"><span>01</span><span class="icon-float" style="font-size:28px;">🏢</span></div>
+              <h3 class="card-title">Giới thiệu Google</h3>
+              <p class="card-text">Lịch sử hình thành, lĩnh vực hoạt động & sứ mệnh cốt lõi.</p>
+            </article>
+            <article class="card card-tilt accent-top-red anim-item">
+              <div class="bento-num"><span>02</span><span class="icon-float" style="font-size:28px;">🧠</span></div>
+              <h3 class="card-title">Ứng dụng Design Thinking</h3>
+              <p class="card-text">Quy trình 5 bước tiêu chuẩn & phương pháp Design Sprint.</p>
+            </article>
+            <article class="card card-tilt accent-top-yellow anim-item">
+              <div class="bento-num"><span>03</span><span class="icon-float" style="font-size:28px;">🏆</span></div>
+              <h3 class="card-title">Kết quả & Thành công</h3>
+              <p class="card-text">Giá trị sản phẩm, tốc độ đổi mới & mở rộng thị trường.</p>
+            </article>
+            <article class="card card-tilt accent-top-green anim-item">
+              <div class="bento-num"><span>04</span><span class="icon-float" style="font-size:28px;">⚠️</span></div>
+              <h3 class="card-title">Khó khăn & Thách thức</h3>
+              <p class="card-text">5 rào cản lớn Google đối mặt trong kỷ nguyên AI.</p>
+            </article>
+            <article class="card card-tilt accent-top-blue anim-item">
+              <div class="bento-num"><span>05</span><span class="icon-float" style="font-size:28px;">📊</span></div>
+              <h3 class="card-title">Minh chứng số liệu (2024–2025)</h3>
+              <p class="card-text">Kết quả tài chính công ty mẹ Alphabet và cơ cấu tăng trưởng.</p>
+            </article>
+            <article class="card card-tilt accent-top-red anim-item">
+              <div class="bento-num"><span>06</span><span class="icon-float" style="font-size:28px;">🛠️</span></div>
+              <h3 class="card-title">Giải pháp phát triển</h3>
+              <p class="card-text">Đổi mới công nghệ, trải nghiệm UX, con người & khung KPI.</p>
+            </article>
+            <article class="card card-tilt accent-top-green anim-item">
+              <div class="bento-num"><span>07</span><span class="icon-float" style="font-size:28px;">🎯</span></div>
+              <h3 class="card-title">Đánh giá tổng kết</h3>
+              <p class="card-text">Thành công đạt được, hạn chế tồn tại & 5 bài học kinh nghiệm.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 3: PHẦN 1 — LỊCH SỬ & SỨ MỆNH ==================== -->
+      <section class="slide" data-title="Lịch sử hình thành & Sứ mệnh cốt lõi" data-section="Phần 1 • Giới thiệu Google">
+        <header class="slide-header">
+          <div class="header-left">
+            <span class="section-tag"><span class="dot"></span>Phần 1 • Giới thiệu về tập đoàn Google</span>
+            <h2 class="slide-title">Lịch Sử Hình Thành & Sứ Mệnh Cốt Lõi</h2>
+          </div>
+          <span class="folio-num">03 / 16</span>
+        </header>
+        <div class="slide-body">
+          <div class="split-55-45">
+            <div class="col-stack">
+              <div class="milestone-row">
+                <article class="card card-tilt accent-top-blue anim-item">
+                  <h3 class="card-title"><span class="icon-float">📅</span> 09 / 1998</h3>
+                  <p class="card-text">Thành lập bởi <strong>Larry Page & Sergey Brin</strong> tại <strong>Mountain View, California</strong>, khởi đầu là công cụ tìm kiếm Internet.</p>
+                </article>
+                <article class="card card-tilt accent-top-green anim-item">
+                  <h3 class="card-title"><span class="icon-float">🏛️</span> Năm 2015</h3>
+                  <p class="card-text">Tái cấu trúc trở thành công ty con chủ lực thuộc tập đoàn mẹ <strong>Alphabet Inc.</strong></p>
+                </article>
+              </div>
+              <div class="quote-card anim-item">
+                <div class="quote-label">✨ Sứ mệnh của Google</div>
+                <p class="quote-text">“Sắp xếp thông tin của thế giới và làm cho thông tin trở nên hữu ích, dễ tiếp cận đối với mọi người.”</p>
+              </div>
+              <div class="card anim-item" style="padding: 24px 28px;">
+                <div class="quote-label" style="color: var(--ink-secondary); margin-bottom: 14px;">5 Định hướng phát triển</div>
+                <div class="pill-wrap">
+                  <span class="pill-badge">🎯 Lấy người dùng làm trung tâm</span>
+                  <span class="pill-badge">💡 Đổi mới công nghệ</span>
+                  <span class="pill-badge">✨ Đơn giản dễ dùng</span>
+                  <span class="pill-badge">❤️ Nâng cao trải nghiệm</span>
+                  <span class="pill-badge">🌍 Quy mô toàn cầu</span>
+                </div>
+              </div>
+            </div>
+            <div class="media-frame cover anim-item" style="width: 100%; height: 100%; max-height: 740px;">
+              <img src="images/googleplex.jpg" alt="Trụ sở Googleplex tại Mountain View, California" onerror="handleImgFallback(this, 'googleplex')" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 4: PHẦN 1 — HỆ SINH THÁI SẢN PHẨM ==================== -->
+      <section class="slide" data-title="Hệ sinh thái sản phẩm đa lĩnh vực" data-section="Phần 1 • Giới thiệu Google">
+        <header class="slide-header">
+          <div class="header-left">
+            <span class="section-tag"><span class="dot"></span>Phần 1 • Lĩnh vực hoạt động</span>
+            <h2 class="slide-title">Hệ Sinh Thái Sản Phẩm Đa Lĩnh Vực</h2>
+          </div>
+          <span class="folio-num">04 / 16</span>
+        </header>
+        <div class="slide-body">
+          <div class="split-55-45">
+            <div class="eco-grid">
+              <article class="card card-tilt eco-card anim-item">
+                <div class="icon-badge bg-blue-soft"><span class="icon-float">🔍</span></div>
+                <div>
+                  <h3 class="card-title">Google Search</h3>
+                  <p class="card-text">Công cụ tìm kiếm thông tin</p>
+                </div>
+              </article>
+              <article class="card card-tilt eco-card anim-item">
+                <div class="icon-badge bg-red-soft"><span class="icon-float">▶️</span></div>
+                <div>
+                  <h3 class="card-title">YouTube</h3>
+                  <p class="card-text">Video trực tuyến & giải trí</p>
+                </div>
+              </article>
+              <article class="card card-tilt eco-card anim-item">
+                <div class="icon-badge bg-green-soft"><span class="icon-float">🤖</span></div>
+                <div>
+                  <h3 class="card-title">Android</h3>
+                  <p class="card-text">Hệ điều hành di động</p>
+                </div>
+              </article>
+              <article class="card card-tilt eco-card anim-item">
+                <div class="icon-badge bg-red-soft"><span class="icon-float">✉️</span></div>
+                <div>
+                  <h3 class="card-title">Gmail</h3>
+                  <p class="card-text">Dịch vụ thư điện tử</p>
+                </div>
+              </article>
+              <article class="card card-tilt eco-card anim-item">
+                <div class="icon-badge bg-green-soft"><span class="icon-float">🗺️</span></div>
+                <div>
+                  <h3 class="card-title">Google Maps</h3>
+                  <p class="card-text">Bản đồ & định vị toàn cầu</p>
+                </div>
+              </article>
+              <article class="card card-tilt eco-card anim-item">
+                <div class="icon-badge bg-yellow-soft"><span class="icon-float">🌐</span></div>
+                <div>
+                  <h3 class="card-title">Google Chrome</h3>
+                  <p class="card-text">Trình duyệt Internet</p>
+                </div>
+              </article>
+              <article class="card card-tilt eco-card anim-item">
+                <div class="icon-badge bg-blue-soft"><span class="icon-float">☁️</span></div>
+                <div>
+                  <h3 class="card-title">Google Cloud</h3>
+                  <p class="card-text">Điện toán đám mây</p>
+                </div>
+              </article>
+              <article class="card card-tilt eco-card anim-item">
+                <div class="icon-badge bg-yellow-soft"><span class="icon-float">✨</span></div>
+                <div>
+                  <h3 class="card-title">Gemini & AI</h3>
+                  <p class="card-text">Trí tuệ nhân tạo thế hệ mới</p>
+                </div>
+              </article>
+            </div>
+            <div class="media-frame contain anim-item" style="width: 100%; height: 100%; max-height: 740px;">
+              <img src="images/google-ecosystem.png" alt="Hệ sinh thái sản phẩm Google" onerror="handleImgFallback(this, 'ecosystem')" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 5: PHẦN 2 — QUY TRÌNH 5 BƯỚC DESIGN THINKING ==================== -->
+      <section class="slide" data-title="Quy trình 5 bước Tư duy thiết kế" data-section="Phần 2 • Ứng dụng Design Thinking">
+        <header class="slide-header">
+          <div class="header-left">
+            <span class="section-tag"><span class="dot" style="background:var(--g-red);"></span>Phần 2 • Ứng dụng Tư duy thiết kế</span>
+            <h2 class="slide-title">Quy Trình 5 Bước Tư Duy Thiết Kế Tại Google</h2>
+          </div>
+          <span class="folio-num">05 / 16</span>
+        </header>
+        <div class="slide-body">
+          <div class="split-42-58">
+            <div class="col-stack">
+              <div class="media-frame contain anim-item" style="height: 480px;">
+                <img src="images/design-thinking-loop.png" alt="Chu trình 5 bước Design Thinking" onerror="handleImgFallback(this, 'dtloop')" />
+              </div>
+              <article class="card card-tilt accent-left-blue anim-item" style="flex: 1; justify-content: center;">
+                <h3 class="card-title"><span class="icon-float">🔍</span> Ví dụ thực tiễn</h3>
+                <p class="card-text"><em>Trang chủ Google Search tối giản tuyệt đối giúp người dùng tập trung tìm kiếm nhanh, chính xác và dễ hiểu.</em></p>
+              </article>
+            </div>
+            <div class="steps-stack">
+              <article class="card card-tilt step-row-card anim-item">
+                <div class="step-num-pill bg-red-soft" style="color:var(--g-red);">01</div>
+                <div>
+                  <h3 class="card-title" style="margin-bottom:4px;">❤️ Empathize (Thấu hiểu)</h3>
+                  <p class="card-text">Nghiên cứu hành vi tìm kiếm, quan sát thực tế và khác biệt nhu cầu đa quốc gia.</p>
+                </div>
+              </article>
+              <article class="card card-tilt step-row-card anim-item">
+                <div class="step-num-pill bg-blue-soft" style="color:var(--g-blue);">02</div>
+                <div>
+                  <h3 class="card-title" style="margin-bottom:4px;">🎯 Define (Xác định vấn đề)</h3>
+                  <p class="card-text">Giải bài toán tìm thông tin chuẩn, đa thiết bị, đa ngôn ngữ và điều kiện mạng yếu.</p>
+                </div>
+              </article>
+              <article class="card card-tilt step-row-card anim-item">
+                <div class="step-num-pill bg-yellow-soft" style="color:#B06000;">03</div>
+                <div>
+                  <h3 class="card-title" style="margin-bottom:4px;">💡 Ideate (Đưa ra ý tưởng)</h3>
+                  <p class="card-text">Hợp tác đa chuyên môn: <strong>Designer + Engineer + UX Researcher + PM</strong>.</p>
+                </div>
+              </article>
+              <article class="card card-tilt step-row-card anim-item">
+                <div class="step-num-pill bg-green-soft" style="color:var(--g-green);">04</div>
+                <div>
+                  <h3 class="card-title" style="margin-bottom:4px;">🛠️ Prototype (Nguyên mẫu)</h3>
+                  <p class="card-text">Tạo giao diện & mô hình tương tác thử nghiệm trước khi phát triển hoàn chỉnh.</p>
+                </div>
+              </article>
+              <article class="card card-tilt step-row-card anim-item">
+                <div class="step-num-pill bg-blue-soft" style="color:var(--g-blue);">05</div>
+                <div>
+                  <h3 class="card-title" style="margin-bottom:4px;">🧪 Test (Kiểm tra & Đánh giá)</h3>
+                  <p class="card-text">Thử nghiệm với người dùng thật, phân tích phản hồi và tinh chỉnh liên tục.</p>
+                </div>
+              </article>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 6: PHẦN 2 — GOOGLE DESIGN SPRINT ==================== -->
+      <section class="slide" data-title="Vũ khí đặc biệt: Google Design Sprint" data-section="Phần 2 • Ứng dụng Design Thinking">
+        <header class="slide-header">
+          <div class="header-left">
+            <span class="section-tag"><span class="dot" style="background:var(--g-red);"></span>Phần 2 • Phương pháp đột phá</span>
+            <h2 class="slide-title">Vũ Khí Đặc Biệt — Google Design Sprint</h2>
+          </div>
+          <span class="folio-num">06 / 16</span>
+        </header>
+        <div class="slide-body">
+          <div class="split-45-55">
+            <div class="col-stack">
+              <div class="media-frame cover anim-item" style="height: 430px;">
+                <img src="images/design-sprint-team.jpg" alt="Đội ngũ thực hiện Google Design Sprint" onerror="handleImgFallback(this, 'sprint')" />
+              </div>
+              <article class="card card-tilt accent-left-yellow anim-item" style="flex: 1; justify-content: center;">
+                <h3 class="card-title"><span class="icon-float">⚡</span> Khái niệm cốt lõi</h3>
+                <p class="card-text">Phương pháp giải quyết vấn đề kết hợp tư duy thiết kế, nghiên cứu người dùng và kiểm chứng nguyên mẫu thực tế <strong>trong thời gian ngắn</strong>.</p>
+              </article>
+            </div>
+            <div class="sprint-grid">
+              <article class="card card-tilt accent-top-blue anim-item">
+                <span class="sprint-phase">GIAI ĐOẠN 01</span>
+                <h3 class="card-title"><span class="icon-float">🧭</span> Understand</h3>
+                <p class="card-text">Thấu hiểu toàn diện bối cảnh, vấn đề và mục tiêu kinh doanh.</p>
+              </article>
+              <article class="card card-tilt accent-top-red anim-item">
+                <span class="sprint-phase" style="color:var(--g-red);">GIAI ĐOẠN 02</span>
+                <h3 class="card-title"><span class="icon-float">🎯</span> Define</h3>
+                <p class="card-text">Xác định trọng tâm cốt lõi và tiêu chí thành công cụ thể.</p>
+              </article>
+              <article class="card card-tilt accent-top-yellow anim-item">
+                <span class="sprint-phase" style="color:#B06000;">GIAI ĐOẠN 03</span>
+                <h3 class="card-title"><span class="icon-float">✏️</span> Sketch</h3>
+                <p class="card-text">Phác thảo đa dạng phương án giải pháp độc lập và sáng tạo.</p>
+              </article>
+              <article class="card card-tilt accent-top-green anim-item">
+                <span class="sprint-phase" style="color:var(--g-green);">GIAI ĐOẠN 04</span>
+                <h3 class="card-title"><span class="icon-float">✅</span> Decide</h3>
+                <p class="card-text">Thống nhất lựa chọn phương án khả thi nhất để triển khai.</p>
+              </article>
+              <article class="card card-tilt accent-top-blue anim-item">
+                <span class="sprint-phase">GIAI ĐOẠN 05</span>
+                <h3 class="card-title"><span class="icon-float">🧩</span> Prototype</h3>
+                <p class="card-text">Xây dựng nguyên mẫu tương tác nhanh, sát với sản phẩm thật.</p>
+              </article>
+              <article class="card card-tilt accent-top-red anim-item">
+                <span class="sprint-phase" style="color:var(--g-red);">GIAI ĐOẠN 06</span>
+                <h3 class="card-title"><span class="icon-float">🔬</span> Validate</h3>
+                <p class="card-text">Kiểm chứng trực tiếp với khách hàng thật và thu thập dữ liệu.</p>
+              </article>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 7: PHẦN 3 — THÀNH CÔNG ==================== -->
+      <section class="slide" data-title="Thành công: Giá trị sản phẩm & Tốc độ đổi mới" data-section="Phần 3 • Kết quả & Thành công">
+        <header class="slide-header">
+          <div class="header-left">
+            <span class="section-tag"><span class="dot" style="background:var(--g-yellow);"></span>Phần 3 • Kết quả mang lại</span>
+            <h2 class="slide-title">Giá Trị Sản Phẩm & Tốc Độ Đổi Mới</h2>
+          </div>
+          <span class="folio-num">07 / 16</span>
+        </header>
+        <div class="slide-body">
+          <div class="grid-3-col">
+            <article class="card card-tilt accent-top-blue anim-item">
+              <div class="icon-badge bg-blue-soft" style="margin-bottom:18px;"><span class="icon-float">🎯</span></div>
+              <h3 class="card-title">Giải quyết đúng nhu cầu thực</h3>
+              <ul class="feature-list">
+                <li><strong>🔍 Search:</strong> Tìm kiếm thông tin nhanh, thuận tiện.</li>
+                <li><strong>✉️ Gmail:</strong> Giao tiếp và quản lý email dễ dàng.</li>
+                <li><strong>🗺️ Maps:</strong> Dẫn đường và định vị chuẩn xác.</li>
+                <li><strong>▶️ YouTube:</strong> Video giải trí & học tập toàn cầu.</li>
+              </ul>
+            </article>
+            <article class="card card-tilt accent-top-yellow anim-item">
+              <div class="icon-badge bg-yellow-soft" style="margin-bottom:18px;"><span class="icon-float">⚡</span></div>
+              <h3 class="card-title">Tăng tốc độ đổi mới sáng tạo</h3>
+              <ul class="feature-list yellow-dots">
+                <li>Rút ngắn thời gian từ <strong>ý tưởng đến nguyên mẫu</strong>.</li>
+                <li>Giảm thời gian tranh luận kéo dài trong đội ngũ.</li>
+                <li>Phát hiện & loại sớm các ý tưởng kém khả thi.</li>
+                <li>Tăng mạnh khả năng phối hợp liên phòng ban.</li>
+              </ul>
+            </article>
+            <article class="card card-tilt accent-top-green anim-item">
+              <div class="icon-badge bg-green-soft" style="margin-bottom:18px;"><span class="icon-float">🌍</span></div>
+              <h3 class="card-title">Mở rộng thị trường toàn cầu</h3>
+              <ul class="feature-list green-dots">
+                <li>Thiết kế <strong>đa ngôn ngữ, đa nền tảng</strong> phục vụ hàng tỷ người.</li>
+                <li>Thích nghi linh hoạt với thói quen & hạ tầng từng quốc gia.</li>
+                <li>Nâng cao năng lực cạnh tranh và tăng trưởng quy mô kinh doanh.</li>
+              </ul>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 8: PHẦN 4 — 5 KHÓ KHĂN & THÁCH THỨC ==================== -->
+      <section class="slide" data-title="5 Khó khăn & Thách thức Google gặp phải" data-section="Phần 4 • Khó khăn & Thách thức">
+        <header class="slide-header">
+          <div class="header-left">
+            <span class="section-tag"><span class="dot" style="background:var(--g-red);"></span>Phần 4 • Rào cản phát triển</span>
+            <h2 class="slide-title">5 Khó Khăn & Thách Thức Google Gặp Phải</h2>
+            <p class="slide-subtitle">Nguồn tổng hợp: Báo cáo thường niên tập đoàn Alphabet</p>
+          </div>
+          <span class="folio-num">08 / 16</span>
+        </header>
+        <div class="slide-body">
+          <div class="grid-5-centered">
+            <article class="card card-tilt accent-top-red anim-item">
+              <h3 class="card-title"><span class="icon-float">⚔️</span> Cạnh tranh gay gắt</h3>
+              <p class="card-text">Áp lực từ các nền tảng <strong>AI tìm kiếm mới</strong>, điện toán đám mây, mạng xã hội và video trực tuyến.</p>
+            </article>
+            <article class="card card-tilt accent-top-blue anim-item">
+              <h3 class="card-title"><span class="icon-float">🔒</span> Bảo mật & Quyền riêng tư</h3>
+              <p class="card-text">Bảo vệ dữ liệu cá nhân, minh bạch sử dụng dữ liệu và tuân thủ luật pháp tại nhiều quốc gia.</p>
+            </article>
+            <article class="card card-tilt accent-top-yellow anim-item">
+              <h3 class="card-title"><span class="icon-float">💸</span> Chi phí R&D khổng lồ</h3>
+              <p class="card-text">Đầu tư lớn cho nghiên cứu AI & hạ tầng; không phải ý tưởng thử nghiệm nào cũng thành công.</p>
+            </article>
+            <article class="card card-tilt accent-top-green anim-item">
+              <h3 class="card-title"><span class="icon-float">🌍</span> Khác biệt nhu cầu toàn cầu</h3>
+              <p class="card-text">Rào cản ngôn ngữ, văn hóa, thói quen sử dụng và tốc độ Internet không đồng đều giữa các thị trường.</p>
+            </article>
+            <article class="card card-tilt accent-top-red anim-item">
+              <h3 class="card-title"><span class="icon-float">⚖️</span> Pháp lý & Đạo đức AI</h3>
+              <p class="card-text">Vấn đề chống độc quyền, bản quyền, kiểm soát nội dung và trách nhiệm phát triển AI an toàn.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 9: PHẦN 5 — MINH CHỨNG TÀI CHÍNH 2024–2025 ==================== -->
+      <section class="slide" data-title="Minh chứng tài chính Alphabet 2024–2025" data-section="Phần 5 • Minh chứng số liệu">
+        <header class="slide-header">
+          <div class="header-left">
+            <span class="section-tag"><span class="dot" style="background:var(--g-green);"></span>Phần 5 • Minh chứng số liệu cụ thể</span>
+            <h2 class="slide-title">Tăng Trưởng Doanh Thu Alphabet (2024–2025)</h2>
+          </div>
+          <span class="folio-num">09 / 16</span>
+        </header>
+        <div class="slide-body">
+          <div class="split-55-45">
+            <div class="card chart-card anim-item">
+              <h3 class="card-title">Biểu đồ tổng doanh thu năm tài chính (tỷ USD)</h3>
+              <div class="chart-wrap">
+                <canvas id="revenueChartCanvas"></canvas>
+              </div>
+            </div>
+            <div class="col-stack">
+              <div class="kpi-grid-2">
+                <article class="card card-tilt accent-top-blue anim-item">
+                  <div class="card-title" style="font-size:21px; color:var(--ink-secondary);">💰 Doanh thu 2024</div>
+                  <div class="kpi-big-num odometer" style="color:var(--g-blue);" data-target="350.018" data-decimals="3" data-suffix="">350,018</div>
+                  <p class="card-text" style="margin-top:6px;">tỷ USD</p>
+                </article>
+                <article class="card card-tilt accent-top-green anim-item">
+                  <div class="card-title" style="font-size:21px; color:var(--ink-secondary);">📈 Doanh thu 2025</div>
+                  <div class="kpi-big-num odometer" style="color:var(--g-green);" data-target="402.836" data-decimals="3" data-suffix="">402,836</div>
+                  <p class="card-text" style="margin-top:6px;">tỷ USD</p>
+                </article>
+              </div>
+              <article class="card card-tilt accent-left-green anim-item" style="background: linear-gradient(135deg, #FFFFFF 0%, #EFFAF1 100%);">
+                <div style="display:flex; align-items:center; justify-content:space-between;">
+                  <div>
+                    <div class="card-title" style="margin-bottom:4px;">🚀 Mức tăng trưởng năm 2025</div>
+                    <p class="card-text">Tăng thêm hơn <strong>52,8 tỷ USD</strong> chỉ trong 1 năm</p>
+                  </div>
+                  <div class="kpi-big-num odometer" style="color:var(--g-green); font-size:52px;" data-target="15.1" data-decimals="1" data-prefix="+" data-suffix="%">+15,1%</div>
+                </div>
+              </article>
+              <article class="card card-tilt accent-left-blue anim-item" style="flex:1; justify-content:center;">
+                <h3 class="card-title"><span class="icon-float">✨</span> Động lực đổi mới sáng tạo</h3>
+                <p class="card-text">Liên tục cải tiến <strong>Search, Maps, Gmail</strong>; mở rộng tích hợp AI <strong>Google Gemini</strong> và kiểm chứng nhanh qua <strong>Design Sprint</strong>.</p>
+              </article>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 10: PHẦN 5 — CƠ CẤU TĂNG TRƯỞNG & GÓC NHÌN KHÁCH QUAN ==================== -->
+      <section class="slide" data-title="Cơ cấu tăng trưởng & Góc nhìn khách quan" data-section="Phần 5 • Minh chứng số liệu">
+        <header class="slide-header">
+          <div class="header-left">
+            <span class="section-tag"><span class="dot" style="background:var(--g-green);"></span>Phần 5 • Cơ cấu mảng kinh doanh</span>
+            <h2 class="slide-title">Tăng Trưởng Theo Mảng & Góc Nhìn Khách Quan</h2>
+          </div>
+          <span class="folio-num">10 / 16</span>
+        </header>
+        <div class="slide-body">
+          <div class="slide10-top">
+            <div class="card chart-card anim-item">
+              <h3 class="card-title">So sánh doanh thu 4 mảng chính: 2024 vs 2025 (tỷ USD)</h3>
+              <div class="chart-wrap">
+                <canvas id="segmentChartCanvas"></canvas>
+              </div>
+            </div>
+            <div class="segment-list">
+              <article class="card card-tilt segment-card accent-left-blue anim-item">
+                <div>
+                  <h3 class="card-title" style="margin-bottom:2px; font-size:22px;">🔍 Google Search & liên quan</h3>
+                  <p class="card-text" style="font-size:19px;">Mảng lõi đóng góp tỷ trọng lớn nhất</p>
+                </div>
+                <div class="segment-val">198,1 → <span style="color:var(--g-blue);">224,5 tỷ</span></div>
+              </article>
+              <article class="card card-tilt segment-card accent-left-green anim-item">
+                <div>
+                  <h3 class="card-title" style="margin-bottom:2px; font-size:22px;">☁️ Google Cloud <span class="growth-pill">+35,8%</span></h3>
+                  <p class="card-text" style="font-size:19px;">Tốc độ mở rộng công nghệ mạnh mẽ nhất</p>
+                </div>
+                <div class="segment-val">43,2 → <span style="color:var(--g-green);">58,7 tỷ</span></div>
+              </article>
+              <article class="card card-tilt segment-card accent-left-red anim-item">
+                <div>
+                  <h3 class="card-title" style="margin-bottom:2px; font-size:22px;">▶️ Quảng cáo YouTube</h3>
+                  <p class="card-text" style="font-size:19px;">Tổng doanh thu YouTube vượt <strong>60 tỷ USD</strong></p>
+                </div>
+                <div class="segment-val">36,1 → <span style="color:var(--g-red);">40,4 tỷ</span></div>
+              </article>
+              <article class="card card-tilt segment-card accent-left-yellow anim-item">
+                <div>
+                  <h3 class="card-title" style="margin-bottom:2px; font-size:22px;">🌐 Google Services</h3>
+                  <p class="card-text" style="font-size:19px;">Hệ sinh thái dịch vụ tăng trưởng ổn định</p>
+                </div>
+                <div class="segment-val">304,9 → <span style="color:#B06000;">342,7 tỷ</span></div>
+              </article>
+            </div>
+          </div>
+          <div class="callout-box anim-item">
+            <strong>📌 Nhận xét khách quan:</strong> Số liệu chứng minh quy mô tăng trưởng của Alphabet, nhưng thành công đến từ tổng hòa <strong>công nghệ, chiến lược, thương hiệu và nhân lực</strong> chứ không chỉ riêng Design Thinking.
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 11: PHẦN 6 — GIẢI PHÁP (SẢN PHẨM, AI & BẢO MẬT) ==================== -->
+      <section class="slide" data-title="Giải pháp: Sản phẩm, AI & Bảo mật" data-section="Phần 6 • Giải pháp phát triển">
+        <header class="slide-header">
+          <div class="header-left">
+            <span class="section-tag"><span class="dot"></span>Phần 6 • Giải pháp cải thiện & phát triển</span>
+            <h2 class="slide-title">Trụ Cột Sản Phẩm, Công Nghệ AI & Bảo Mật</h2>
+          </div>
+          <span class="folio-num">11 / 16</span>
+        </header>
+        <div class="slide-body">
+          <div class="grid-3-col">
+            <article class="card card-tilt accent-top-blue anim-item">
+              <div class="icon-badge bg-blue-soft" style="margin-bottom:18px;"><span class="icon-float">🔬</span></div>
+              <h3 class="card-title">Nghiên cứu người dùng thực tế</h3>
+              <ul class="feature-list">
+                <li>Khảo sát thường xuyên đa nhóm tuổi và đa quốc gia.</li>
+                <li>Cho người dùng trực tiếp thử nghiệm sản phẩm sớm.</li>
+                <li>Tránh phát triển sản phẩm theo góc nhìn chủ quan.</li>
+              </ul>
+            </article>
+            <article class="card card-tilt accent-top-green anim-item">
+              <div class="icon-badge bg-green-soft" style="margin-bottom:18px;"><span class="icon-float">🤖</span></div>
+              <h3 class="card-title">Đẩy mạnh đổi mới công nghệ</h3>
+              <ul class="feature-list green-dots">
+                <li>Đầu tư sâu vào trí tuệ nhân tạo thế hệ mới.</li>
+                <li>Tăng tốc độ và độ chính xác của công cụ tìm kiếm.</li>
+                <li>Tích hợp AI sâu rộng vào <strong>Google Workspace</strong> & giáo dục.</li>
+              </ul>
+            </article>
+            <article class="card card-tilt accent-top-red anim-item">
+              <div class="icon-badge bg-red-soft" style="margin-bottom:18px;"><span class="icon-float">🛡️</span></div>
+              <h3 class="card-title">Bảo mật & Quyền riêng tư</h3>
+              <ul class="feature-list red-dots">
+                <li>Minh bạch hoàn toàn quy trình thu thập & dùng dữ liệu.</li>
+                <li>Trao quyền kiểm soát dữ liệu cá nhân cho người dùng.</li>
+                <li>Đảm bảo AI vận hành <strong>an toàn và có trách nhiệm</strong>.</li>
+              </ul>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 12: PHẦN 6 — GIẢI PHÁP (UX & ĐỘI NGŨ) ==================== -->
+      <section class="slide" data-title="Giải pháp: Trải nghiệm UX & Đội ngũ sáng tạo" data-section="Phần 6 • Giải pháp phát triển">
+        <header class="slide-header">
+          <div class="header-left">
+            <span class="section-tag"><span class="dot"></span>Phần 6 • Con người & Trải nghiệm</span>
+            <h2 class="slide-title">Tối Ưu Trải Nghiệm UX & Đội Ngũ Sáng Tạo</h2>
+          </div>
+          <span class="folio-num">12 / 16</span>
+        </header>
+        <div class="slide-body">
+          <div class="split-50-50">
+            <article class="card card-tilt accent-top-blue anim-item" style="padding: 40px 42px;">
+              <div class="icon-badge bg-blue-soft" style="width:64px; height:64px; font-size:32px; margin-bottom:22px;"><span class="icon-float">🎨</span></div>
+              <h3 class="card-title" style="font-size:30px; margin-bottom:18px;">Cải thiện trải nghiệm người dùng (UX)</h3>
+              <ul class="feature-list">
+                <li><strong>Giao diện tối giản:</strong> Trực quan, dễ làm quen, giảm thao tác thừa.</li>
+                <li><strong>Hỗ trợ tiếp cận:</strong> Cải thiện tính năng hỗ trợ người khuyết tật.</li>
+                <li><strong>Tối ưu di động:</strong> Hoạt động mượt mà trên nhiều cấu hình điện thoại.</li>
+                <li><strong>Phủ sóng toàn cầu:</strong> Hỗ trợ đa ngôn ngữ và điều kiện kết nối mạng yếu.</li>
+              </ul>
+            </article>
+            <article class="card card-tilt accent-top-yellow anim-item" style="padding: 40px 42px;">
+              <div class="icon-badge bg-yellow-soft" style="width:64px; height:64px; font-size:32px; margin-bottom:22px;"><span class="icon-float">🚀</span></div>
+              <h3 class="card-title" style="font-size:30px; margin-bottom:18px;">Phát triển đội ngũ sáng tạo</h3>
+              <ul class="feature-list yellow-dots">
+                <li><strong>Tổ chức Design Sprint định kỳ:</strong> Duy trì nhịp độ kiểm chứng ý tưởng nhanh.</li>
+                <li><strong>Đề xuất ý tưởng liên phòng ban:</strong> Xóa bỏ rào cản chuyên môn nội bộ.</li>
+                <li><strong>Môi trường cởi mở:</strong> Lắng nghe góc nhìn mới từ mọi cấp bậc nhân sự.</li>
+                <li><strong>Văn hóa thử nghiệm:</strong> Khuyến khích <strong>dám thử nghiệm và học hỏi từ thất bại</strong>.</li>
+              </ul>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 13: PHẦN 6 — 6 CHỈ SỐ KPI ĐỀ XUẤT ==================== -->
+      <section class="slide" data-title="6 Chỉ số KPI đề xuất đo lường hiệu quả" data-section="Phần 6 • Giải pháp phát triển">
+        <header class="slide-header">
+          <div class="header-left">
+            <span class="section-tag"><span class="dot"></span>Phần 6 • Hệ thống đo lường</span>
+            <h2 class="slide-title">6 Chỉ Số KPI Đề Xuất Đo Lường Hiệu Quả</h2>
+            <p class="slide-subtitle">Khung chỉ số đề xuất quản trị, không phải số liệu nội bộ Google công bố</p>
+          </div>
+          <span class="folio-num">13 / 16</span>
+        </header>
+        <div class="slide-body">
+          <div class="grid-3x2">
+            <article class="card card-tilt accent-top-blue anim-item">
+              <h3 class="card-title"><span class="icon-float">😊</span> Mức độ hài lòng khách hàng</h3>
+              <p class="card-text">Phản ánh cảm nhận trực tiếp của người dùng sau mỗi tương tác.</p>
+              <div class="kpi-arrow">→ Đo lường chất lượng trải nghiệm</div>
+            </article>
+            <article class="card card-tilt accent-top-green anim-item">
+              <h3 class="card-title"><span class="icon-float">🔄</span> Tỷ lệ người dùng quay lại</h3>
+              <p class="card-text">Mức độ gắn bó định kỳ của người dùng với hệ sinh thái sản phẩm.</p>
+              <div class="kpi-arrow" style="color:var(--g-green);">→ Đo lường khả năng giữ chân</div>
+            </article>
+            <article class="card card-tilt accent-top-yellow anim-item">
+              <h3 class="card-title"><span class="icon-float">⏱️</span> Thời gian hoàn thành nhiệm vụ</h3>
+              <p class="card-text">Độ nhanh gọn khi người dùng thực hiện mục tiêu trên giao diện.</p>
+              <div class="kpi-arrow" style="color:#B06000;">→ Đo lường tính tiện lợi sản phẩm</div>
+            </article>
+            <article class="card card-tilt accent-top-red anim-item">
+              <h3 class="card-title"><span class="icon-float">🐛</span> Tỷ lệ lỗi sản phẩm</h3>
+              <p class="card-text">Tần suất sự cố kỹ thuật hoặc gián đoạn phát sinh khi vận hành.</p>
+              <div class="kpi-arrow" style="color:var(--g-red);">→ Đo lường độ ổn định & chất lượng</div>
+            </article>
+            <article class="card card-tilt accent-top-blue anim-item">
+              <h3 class="card-title"><span class="icon-float">⚡</span> Thời gian tạo nguyên mẫu</h3>
+              <p class="card-text">Chu kỳ chuyển hóa từ bản phác thảo ý tưởng sang bản thử nghiệm.</p>
+              <div class="kpi-arrow">→ Đo lường tốc độ đổi mới</div>
+            </article>
+            <article class="card card-tilt accent-top-green anim-item">
+              <h3 class="card-title"><span class="icon-float">🎯</span> Tỷ lệ ý tưởng thành công</h3>
+              <p class="card-text">Phần trăm nguyên mẫu vượt qua kiểm chứng người dùng thật.</p>
+              <div class="kpi-arrow" style="color:var(--g-green);">→ Đo lường hiệu quả sáng tạo</div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 14: PHẦN 7 — THÀNH CÔNG VS HẠN CHẾ ==================== -->
+      <section class="slide" data-title="Tổng kết: Thành công vs. Hạn chế" data-section="Phần 7 • Đánh giá tổng kết">
+        <header class="slide-header">
+          <div class="header-left">
+            <span class="section-tag"><span class="dot" style="background:var(--g-green);"></span>Phần 7 • Đánh giá tổng kết</span>
+            <h2 class="slide-title">Đối Chiếu: Thành Công Đạt Được & Hạn Chế Tồn Tại</h2>
+          </div>
+          <span class="folio-num">14 / 16</span>
+        </header>
+        <div class="slide-body">
+          <div class="split-50-50">
+            <article class="card card-tilt accent-top-green anim-item" style="padding: 36px 40px;">
+              <h3 class="card-title" style="font-size:28px; color:#1E7E34; margin-bottom:16px;"><span class="icon-float">✅</span> 6 Thành công đạt được</h3>
+              <ul class="feature-list green-dots">
+                <li><strong>Hiểu rõ nhu cầu khách hàng</strong> thông qua nghiên cứu thực tế.</li>
+                <li><strong>Thúc đẩy sáng tạo & đổi mới</strong> thành văn hóa doanh nghiệp.</li>
+                <li><strong>Tăng cường hợp tác đa bộ phận</strong> giữa thiết kế và kỹ thuật.</li>
+                <li><strong>Giảm thiểu rủi ro</strong> khi phát triển sản phẩm mới.</li>
+                <li><strong>Nâng cao chất lượng & trải nghiệm UX</strong> cho người dùng.</li>
+                <li><strong>Tạo lợi thế cạnh tranh</strong> vững chắc trên thị trường quốc tế.</li>
+              </ul>
+            </article>
+            <article class="card card-tilt accent-top-red anim-item" style="padding: 36px 40px;">
+              <h3 class="card-title" style="font-size:28px; color:var(--g-red); margin-bottom:16px;"><span class="icon-float">⚠️</span> 5 Hạn chế tồn tại</h3>
+              <ul class="feature-list red-dots">
+                <li><strong>Áp lực cạnh tranh công nghệ</strong> ngày càng khốc liệt.</li>
+                <li><strong>Thách thức bảo mật & quyền riêng tư</strong> dữ liệu người dùng.</li>
+                <li><strong>Chi phí R&D & hạ tầng lớn</strong> với rủi ro thử nghiệm cao.</li>
+                <li><strong>Khác biệt văn hóa & hạ tầng</strong> giữa các thị trường toàn cầu.</li>
+                <li><strong>Trách nhiệm pháp lý & đạo đức AI</strong> khi triển khai diện rộng.</li>
+              </ul>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 15: PHẦN 7 — 5 BÀI HỌC & THÔNG ĐIỆP CỐT LÕI ==================== -->
+      <section class="slide" data-title="5 Bài học kinh nghiệm & Thông điệp cốt lõi" data-section="Phần 7 • Đánh giá tổng kết">
+        <header class="slide-header">
+          <div class="header-left">
+            <span class="section-tag"><span class="dot" style="background:var(--g-yellow);"></span>Phần 7 • Bài học cho doanh nghiệp</span>
+            <h2 class="slide-title">5 Bài Học Kinh Nghiệm & Thông Điệp Cốt Lõi</h2>
+          </div>
+          <span class="folio-num">15 / 16</span>
+        </header>
+        <div class="slide-body">
+          <div class="grid-5-col">
+            <article class="card card-tilt accent-top-blue anim-item">
+              <div class="lesson-num">01 • 🎯</div>
+              <h3 class="card-title" style="font-size:23px;">Khách hàng là trung tâm</h3>
+              <p class="card-text">Hiểu đúng điều khách hàng cần để phát triển bền vững.</p>
+            </article>
+            <article class="card card-tilt accent-top-red anim-item">
+              <div class="lesson-num" style="color:var(--g-red);">02 • 💡</div>
+              <h3 class="card-title" style="font-size:23px;">Không ngừng sáng tạo</h3>
+              <p class="card-text">Thường xuyên cải tiến sản phẩm và dịch vụ theo thị trường.</p>
+            </article>
+            <article class="card card-tilt accent-top-yellow anim-item">
+              <div class="lesson-num" style="color:#B06000;">03 • 🚀</div>
+              <h3 class="card-title" style="font-size:23px;">Dám thử nghiệm sớm</h3>
+              <p class="card-text">Không chờ ý tưởng hoàn hảo mới bắt đầu hiện thực hóa.</p>
+            </article>
+            <article class="card card-tilt accent-top-green anim-item">
+              <div class="lesson-num" style="color:var(--g-green);">04 • 🤝</div>
+              <h3 class="card-title" style="font-size:23px;">Hợp tác đa chuyên môn</h3>
+              <p class="card-text">Kết hợp tri thức nhiều bộ phận để tìm giải pháp tối ưu.</p>
+            </article>
+            <article class="card card-tilt accent-top-blue anim-item">
+              <div class="lesson-num">05 • 🔄</div>
+              <h3 class="card-title" style="font-size:23px;">Cải tiến liên tục</h3>
+              <p class="card-text">Luôn lắng nghe phản hồi thực tế và hoàn thiện sản phẩm.</p>
+            </article>
+          </div>
+          <div class="closing-quote anim-item">
+            <div class="quote-label">💬 Thông điệp kết luận quan trọng nhất</div>
+            <p>“Muốn thành công và phát triển lâu dài, doanh nghiệp không chỉ cần công nghệ hiện đại mà còn phải biết đặt con người và nhu cầu khách hàng vào trung tâm của quá trình đổi mới.”</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 16: TÀI LIỆU THAM KHẢO & CẢM ƠN ==================== -->
+      <section class="slide" data-title="Tài liệu tham khảo & Cảm ơn" data-section="Kết thúc">
+        <header class="slide-header">
+          <div class="header-left">
+            <span class="section-tag"><span class="dot"></span>Nguồn tư liệu & Kết thúc</span>
+            <h2 class="slide-title">Tài Liệu Tham Khảo & Lời Cảm Ơn</h2>
+          </div>
+          <span class="folio-num">16 / 16</span>
+        </header>
+        <div class="slide-body">
+          <div class="split-60-40">
+            <div class="card anim-item" style="justify-content: space-between;">
+              <div>
+                <h3 class="card-title"><span class="icon-float">📚</span> 6 Tài liệu tham khảo chính</h3>
+                <ul class="ref-list">
+                  <li><span class="ref-idx">01</span><span><strong>Google – Our Story:</strong> Lịch sử hình thành và phát triển Google.</span></li>
+                  <li><span class="ref-idx">02</span><span><strong>Google Design – Sprinting Ahead:</strong> Quá trình hình thành & ứng dụng Design Sprint.</span></li>
+                  <li><span class="ref-idx">03</span><span><strong>Google Design Sprint Kit:</strong> Phương pháp và quy trình Design Sprint.</span></li>
+                  <li><span class="ref-idx">04</span><span><strong>Google Design – Putting Users at the Heart of a Global Design Sprint:</strong> Tư duy lấy người dùng làm trung tâm.</span></li>
+                  <li><span class="ref-idx">05</span><span><strong>Alphabet – Annual Report 2025:</strong> Số liệu tài chính và doanh thu.</span></li>
+                  <li><span class="ref-idx">06</span><span><strong>Alphabet – Báo cáo rủi ro và thách thức kinh doanh:</strong> Các khó khăn và rủi ro.</span></li>
+                </ul>
+              </div>
+            </div>
+            <div class="card thanks-card anim-item">
+              <div class="google-dots" style="gap:18px;">
+                <span class="g-dot" style="width:24px; height:24px;"></span>
+                <span class="g-dot" style="width:24px; height:24px;"></span>
+                <span class="g-dot" style="width:24px; height:24px;"></span>
+                <span class="g-dot" style="width:24px; height:24px;"></span>
+              </div>
+              <div style="font-size:64px;" class="icon-float">🙌</div>
+              <h3 style="font-size:38px; font-weight:800; line-height:1.25; color:var(--ink-primary);">
+                Cảm ơn thầy cô & các bạn đã lắng nghe!
+              </h3>
+              <p class="card-text" style="max-width:440px;">
+                Rất mong nhận được câu hỏi và góp ý thảo luận từ quý thầy cô cùng các bạn.
+              </p>
+              <div class="qa-box">Q & A</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Floating Side Arrows -->
+    <button id="btn-prev" class="side-nav-btn" aria-label="Slide trước" title="Slide trước (←)">‹</button>
+    <button id="btn-next" class="side-nav-btn" aria-label="Slide tiếp theo" title="Slide tiếp theo (→)">›</button>
+
+    <!-- Minimalist Bottom Control Dock -->
+    <nav id="control-dock" aria-label="Điều khiển bài thuyết trình">
+      <button id="btn-overview" class="dock-btn" title="Mục lục Slide (G)">Mục lục</button>
+      <span id="slide-counter">01 / 16</span>
+      <button id="btn-notes" class="dock-btn" title="Lời thoại thuyết trình (N)">Ghi chú</button>
+      <button id="btn-fullscreen" class="dock-btn" title="Toàn màn hình (F)">Toàn màn hình</button>
+    </nav>
+
+    <!-- Speaker Notes Drawer -->
+    <aside id="notes-drawer" aria-label="Lời thoại thuyết trình">
+      <div class="notes-head">
+        <span>Speaker Notes • Lời thoại thuyết trình (Phím N)</span>
+        <button id="btn-close-notes" class="notes-close" aria-label="Đóng ghi chú">×</button>
+      </div>
+      <div id="notes-content"></div>
+    </aside>
+
+    <!-- Grid Overview Modal -->
+    <div id="overview-modal" role="dialog" aria-modal="true" aria-label="Mục lục 16 Slide">
+      <div class="overview-panel">
+        <div class="overview-header">
+          <h3>Mục Lục Bài Thuyết Trình (16 Slides)</h3>
+          <button id="btn-close-overview" class="dock-btn" style="background:var(--bg-outer);">Đóng (Esc)</button>
+        </div>
+        <div id="overview-grid" class="overview-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    gsap.registerPlugin(TextPlugin);
+
+    /* ==================== SPEAKER NOTES (TỪ TÀI LIỆU PHÂN TÍCH) ==================== */
+    const speakerNotes = [
+      "Slide 1 — Chào mừng thầy cô và các bạn. Hôm nay nhóm trình bày bài phân tích cách tập đoàn công nghệ đa quốc gia Google (Hoa Kỳ) áp dụng Tư duy thiết kế (Design Thinking) để phát triển đột phá và đạt thành công bền vững trên quy mô toàn cầu.",
+      "Slide 2 — Trong thời đại công nghệ biến đổi nhanh, Design Thinking là phương pháp trọng yếu giúp doanh nghiệp giải quyết vấn đề và đáp ứng đúng nhu cầu khách hàng. Bài trình bày gồm 7 phần chính: từ giới thiệu Google, quy trình Design Thinking & Design Sprint, thành công, thách thức, số liệu Alphabet 2024–2025, giải pháp phát triển đến tổng kết bài học.",
+      "Slide 3 — Google thành lập tháng 9/1998 bởi Larry Page và Sergey Brin tại Mountain View, California, ban đầu là công cụ tìm kiếm Internet. Năm 2015, Google tái cấu trúc thành công ty con thuộc tập đoàn Alphabet Inc. Sứ mệnh cốt lõi là sắp xếp thông tin của thế giới và làm cho thông tin trở nên hữu ích, dễ tiếp cận với mọi người theo 5 định hướng lấy người dùng làm trung tâm.",
+      "Slide 4 — Từ một công cụ tìm kiếm, Google đã phát triển hệ sinh thái đa lĩnh vực tiếp cận hàng tỷ người dùng: Google Search, YouTube, Android, Gmail, Google Maps, Google Chrome, Google Cloud và gần đây là trí tuệ nhân tạo Gemini cùng các công nghệ AI nền tảng.",
+      "Slide 5 — Google ứng dụng đầy đủ 5 bước Tư duy thiết kế: (1) Empathize: thu thập phản hồi, nghiên cứu hành vi tìm kiếm đa quốc gia; (2) Define: nhận diện khó khăn về giao diện, đa thiết bị, đa ngôn ngữ và mạng yếu; (3) Ideate: kết hợp Designer, Engineer, UX Researcher và PM; (4) Prototype: dựng mô hình tương tác; (5) Test: thử nghiệm người dùng thật. Điển hình là giao diện Google Search tối giản giúp người dùng tập trung hoàn toàn vào nội dung cần tìm.",
+      "Slide 6 — Điểm đặc biệt nhất của Google là phát triển phương pháp Design Sprint gồm 6 giai đoạn: Understand, Define, Sketch, Decide, Prototype và Validate. Design Sprint kết hợp tư duy thiết kế, nghiên cứu người dùng và kiểm chứng nguyên mẫu thực tế trong thời gian rất ngắn, giúp đội ngũ giảm rủi ro trước khi đầu tư phát triển toàn diện.",
+      "Slide 7 — Áp dụng Design Thinking mang lại 3 nhóm thành công rõ nét: (1) Các sản phẩm chủ lực như Search, Gmail, Maps, YouTube giải quyết đúng nhu cầu thực tế hàng ngày; (2) Design Sprint rút ngắn chu kỳ từ ý tưởng đến nguyên mẫu, loại sớm ý tưởng kém khả thi và trở thành phương pháp khởi động dự án quan trọng; (3) Sản phẩm thích nghi đa ngôn ngữ, đa hạ tầng, mở rộng quy mô toàn cầu.",
+      "Slide 8 — Theo báo cáo thường niên Alphabet, Google vẫn đối mặt 5 thách thức lớn: cạnh tranh khốc liệt từ các nền tảng AI tìm kiếm mới, điện toán đám mây và mạng xã hội; yêu cầu bảo mật & quyền riêng tư dữ liệu khắt khe; chi phí R&D và hạ tầng AI khổng lồ; khác biệt văn hóa, ngôn ngữ, tốc độ Internet toàn cầu; cùng áp lực pháp lý, bản quyền và đạo đức AI.",
+      "Slide 9 — Minh chứng qua báo cáo tài chính năm 2025 của công ty mẹ Alphabet: tổng doanh thu tăng từ 350,018 tỷ USD (2024) lên 402,836 tỷ USD (2025), tương đương mức tăng trưởng khoảng 15,1% (tăng thêm hơn 52,8 tỷ USD). Động lực đến từ việc liên tục cải tiến Search, Maps, Gmail, tích hợp Google Gemini và kiểm chứng nhanh qua Design Sprint.",
+      "Slide 10 — Xét theo cơ cấu mảng kinh doanh (2024 → 2025): Google Search & liên quan tăng từ 198,1 lên 224,5 tỷ USD; Google Cloud bứt phá từ 43,2 lên 58,7 tỷ USD (+35,8%); Quảng cáo YouTube tăng từ 36,1 lên 40,4 tỷ USD (tổng doanh thu YouTube gồm đăng ký vượt 60 tỷ USD); Google Services đạt 342,7 tỷ USD. Lưu ý khách quan: số liệu phản ánh kết quả tổng hòa của công nghệ, chiến lược, thương hiệu và nhân lực, không chỉ riêng Design Thinking.",
+      "Slide 11 — Để duy trì vị thế cạnh tranh, Google cần tập trung 3 nhóm giải pháp nền tảng: tăng cường nghiên cứu người dùng đa nhóm tuổi/quốc gia để tránh phát triển chủ quan; đẩy mạnh đầu tư AI vào tìm kiếm, Google Workspace và giáo dục; đồng thời minh bạch dữ liệu, trao quyền kiểm soát cho người dùng và đảm bảo AI an toàn, có trách nhiệm.",
+      "Slide 12 — Song song với công nghệ, Google cần tiếp tục tối ưu UX: giữ giao diện tối giản, nâng cao khả năng tiếp cận cho người khuyết tật, tối ưu trên thiết bị di động và đường truyền yếu. Về con người, cần duy trì các buổi Design Sprint định kỳ, thúc đẩy hợp tác liên phòng ban và nuôi dưỡng văn hóa dám thử nghiệm, học hỏi từ thất bại.",
+      "Slide 13 — Nhóm đề xuất khung 6 chỉ số KPI quản trị để đánh giá hiệu quả ứng dụng Design Thinking: Mức độ hài lòng khách hàng, Tỷ lệ người dùng quay lại, Thời gian hoàn thành nhiệm vụ, Tỷ lệ lỗi sản phẩm, Thời gian phát triển nguyên mẫu và Tỷ lệ ý tưởng thử nghiệm thành công. (Lưu ý: đây là bộ chỉ số đề xuất đánh giá, không phải số liệu nội bộ Google công bố.)",
+      "Slide 14 — Tổng kết lại, Design Thinking giúp Google đạt 6 thành công nổi bật về thấu hiểu khách hàng, văn hóa đổi mới, hợp tác liên phòng ban, giảm rủi ro, nâng chất lượng UX và tạo lợi thế cạnh tranh quốc tế. Tuy nhiên, tập đoàn vẫn phải liên tục giải quyết 5 hạn chế về cạnh tranh công nghệ, bảo mật, chi phí R&D, khác biệt văn hóa và trách nhiệm pháp lý – đạo đức AI.",
+      "Slide 15 — Từ trường hợp Google, các doanh nghiệp có thể rút ra 5 bài học cốt lõi: đặt khách hàng làm trung tâm, không ngừng sáng tạo, dám thử nghiệm sớm thay vì chờ ý tưởng hoàn hảo, hợp tác đa chuyên môn và cải tiến liên tục. Thông điệp quan trọng nhất: công nghệ hiện đại chỉ thực sự tạo nên thành công bền vững khi con người và nhu cầu khách hàng được đặt ở trung tâm của quá trình đổi mới.",
+      "Slide 16 — Toàn bộ nội dung và số liệu được tổng hợp từ 6 nguồn tài liệu chính của Google, Google Design và báo cáo thường niên Alphabet 2025. Xin chân thành cảm ơn quý thầy cô và các bạn đã lắng nghe, nhóm rất mong nhận được câu hỏi thảo luận ở phần Q&A."
+    ];
+
+    /* ==================== ARTISTIC SVG FALLBACKS FOR 4 IMAGES ==================== */
+    function handleImgFallback(imgEl, type) {
+      const parent = imgEl.parentElement;
+      if (!parent) return;
+      const svgs = {
+        googleplex: `
+          <svg viewBox="0 0 600 560" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#E8F0FE"/>
+                <stop offset="100%" stop-color="#FFFFFF"/>
+              </linearGradient>
+            </defs>
+            <rect width="600" height="560" fill="url(#skyGrad)"/>
+            <circle cx="480" cy="110" r="56" fill="#FBBC05" opacity="0.22"/>
+            <circle cx="480" cy="110" r="34" fill="#FBBC05" opacity="0.45"/>
+            <rect x="60" y="250" width="220" height="210" rx="18" fill="#FFFFFF" stroke="#DADCE0" stroke-width="2"/>
+            <rect x="260" y="190" width="280" height="270" rx="18" fill="#FFFFFF" stroke="#DADCE0" stroke-width="2"/>
+            <rect x="288" y="220" width="224" height="32" rx="8" fill="#4285F4" opacity="0.16"/>
+            <rect x="288" y="270" width="104" height="72" rx="10" fill="#4285F4" opacity="0.22"/>
+            <rect x="408" y="270" width="104" height="72" rx="10" fill="#34A853" opacity="0.22"/>
+            <rect x="288" y="360" width="104" height="72" rx="10" fill="#FBBC05" opacity="0.26"/>
+            <rect x="408" y="360" width="104" height="72" rx="10" fill="#EA4335" opacity="0.22"/>
+            <rect x="88" y="284" width="144" height="36" rx="8" fill="#EA4335" opacity="0.18"/>
+            <rect x="88" y="336" width="144" height="96" rx="10" fill="#4285F4" opacity="0.14"/>
+            <path d="M0 460 Q300 430 600 460 L600 560 L0 560 Z" fill="#34A853" opacity="0.18"/>
+            <text x="300" y="516" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="18" font-weight="700" fill="#5F6368">Googleplex • Mountain View, California</text>
+          </svg>`,
+        ecosystem: `
+          <svg viewBox="0 0 560 560" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+            <rect width="560" height="560" fill="#FFFFFF"/>
+            <circle cx="280" cy="280" r="210" fill="none" stroke="#E8EAED" stroke-width="2" stroke-dasharray="8 8"/>
+            <circle cx="280" cy="280" r="135" fill="none" stroke="#4285F4" stroke-opacity="0.25" stroke-width="2"/>
+            <circle cx="280" cy="280" r="64" fill="#FFFFFF" stroke="#DADCE0" stroke-width="2"/>
+            <text x="280" y="290" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="28" font-weight="800" fill="#202124">Google</text>
+            <g font-family="Plus Jakarta Sans, sans-serif" font-size="14" font-weight="700" text-anchor="middle">
+              <circle cx="280" cy="70" r="36" fill="#E8F0FE" stroke="#4285F4" stroke-width="2"/><text x="280" y="75" fill="#1A73E8">Search</text>
+              <circle cx="428" cy="132" r="36" fill="#FCE8E6" stroke="#EA4335" stroke-width="2"/><text x="428" y="137" fill="#D93025">YouTube</text>
+              <circle cx="490" cy="280" r="36" fill="#E6F4EA" stroke="#34A853" stroke-width="2"/><text x="490" y="285" fill="#1E8E3E">Android</text>
+              <circle cx="428" cy="428" r="36" fill="#FCE8E6" stroke="#EA4335" stroke-width="2"/><text x="428" y="433" fill="#D93025">Gmail</text>
+              <circle cx="280" cy="490" r="36" fill="#E6F4EA" stroke="#34A853" stroke-width="2"/><text x="280" y="495" fill="#1E8E3E">Maps</text>
+              <circle cx="132" cy="428" r="36" fill="#FEF7E0" stroke="#FBBC05" stroke-width="2"/><text x="132" y="433" fill="#B06000">Chrome</text>
+              <circle cx="70" cy="280" r="36" fill="#E8F0FE" stroke="#4285F4" stroke-width="2"/><text x="70" y="285" fill="#1A73E8">Cloud</text>
+              <circle cx="132" cy="132" r="36" fill="#FEF7E0" stroke="#FBBC05" stroke-width="2"/><text x="132" y="137" fill="#B06000">Gemini</text>
+            </g>
+          </svg>`,
+        dtloop: `
+          <svg viewBox="0 0 500 500" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+            <rect width="500" height="500" fill="#FFFFFF"/>
+            <circle cx="250" cy="250" r="158" fill="none" stroke="#E8EAED" stroke-width="18"/>
+            <path d="M250 92 A158 158 0 0 1 400 200" fill="none" stroke="#EA4335" stroke-width="18" stroke-linecap="round"/>
+            <path d="M400 200 A158 158 0 0 1 343 378" fill="none" stroke="#4285F4" stroke-width="18" stroke-linecap="round"/>
+            <path d="M343 378 A158 158 0 0 1 157 378" fill="none" stroke="#FBBC05" stroke-width="18" stroke-linecap="round"/>
+            <path d="M157 378 A158 158 0 0 1 100 200" fill="none" stroke="#34A853" stroke-width="18" stroke-linecap="round"/>
+            <path d="M100 200 A158 158 0 0 1 250 92" fill="none" stroke="#4285F4" stroke-opacity="0.65" stroke-width="18" stroke-linecap="round"/>
+            <text x="250" y="242" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="24" font-weight="800" fill="#202124">Design</text>
+            <text x="250" y="274" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="24" font-weight="800" fill="#4285F4">Thinking</text>
+            <g font-family="Plus Jakarta Sans, sans-serif" font-size="14" font-weight="700" text-anchor="middle" fill="#202124">
+              <circle cx="250" cy="92" r="34" fill="#FFFFFF" stroke="#EA4335" stroke-width="3"/><text x="250" y="97">1. Thấu hiểu</text>
+              <circle cx="400" cy="200" r="34" fill="#FFFFFF" stroke="#4285F4" stroke-width="3"/><text x="400" y="205">2. Xác định</text>
+              <circle cx="343" cy="378" r="34" fill="#FFFFFF" stroke="#FBBC05" stroke-width="3"/><text x="343" y="383">3. Ý tưởng</text>
+              <circle cx="157" cy="378" r="34" fill="#FFFFFF" stroke="#34A853" stroke-width="3"/><text x="157" y="383">4. Nguyên mẫu</text>
+              <circle cx="100" cy="200" r="34" fill="#FFFFFF" stroke="#4285F4" stroke-width="3"/><text x="100" y="205">5. Kiểm tra</text>
+            </g>
+          </svg>`,
+        sprint: `
+          <svg viewBox="0 0 600 420" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+            <rect width="600" height="420" fill="#F8F9FA"/>
+            <rect x="44" y="42" width="512" height="270" rx="18" fill="#FFFFFF" stroke="#DADCE0" stroke-width="2"/>
+            <rect x="74" y="76" width="100" height="84" rx="12" fill="#FEF7E0" stroke="#FBBC05" stroke-width="2"/>
+            <rect x="194" y="76" width="100" height="84" rx="12" fill="#E8F0FE" stroke="#4285F4" stroke-width="2"/>
+            <rect x="314" y="76" width="100" height="84" rx="12" fill="#FCE8E6" stroke="#EA4335" stroke-width="2"/>
+            <rect x="434" y="76" width="92" height="84" rx="12" fill="#E6F4EA" stroke="#34A853" stroke-width="2"/>
+            <line x1="74" y1="205" x2="526" y2="205" stroke="#E8EAED" stroke-width="4" stroke-linecap="round"/>
+            <circle cx="124" cy="205" r="12" fill="#4285F4"/>
+            <circle cx="244" cy="205" r="12" fill="#EA4335"/>
+            <circle cx="364" cy="205" r="12" fill="#FBBC05"/>
+            <circle cx="480" cy="205" r="12" fill="#34A853"/>
+            <text x="300" y="268" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="22" font-weight="800" fill="#202124">Google Design Sprint Workshop</text>
+            <text x="300" y="362" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="16" font-weight="700" fill="#5F6368">UNDERSTAND → DEFINE → SKETCH → DECIDE → PROTOTYPE → VALIDATE</text>
+          </svg>`
+      };
+      parent.innerHTML = svgs[type] || svgs.googleplex;
+    }
+
+    /* ==================== STAGE AUTO-SCALING (1920x1080) ==================== */
+    const stage = document.getElementById('deck-stage');
+    function scaleStage() {
+      const scale = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+      stage.style.transform = `scale(${scale})`;
+    }
+    window.addEventListener('resize', scaleStage);
+    scaleStage();
+
+    /* ==================== SLIDE ENGINE & MAGIC MOVE ==================== */
+    const slides = Array.from(document.querySelectorAll('.slide'));
+    const totalSlides = slides.length;
+    let currentIndex = 0;
+    let isAnimating = false;
+    let revenueChart = null;
+    let segmentChart = null;
+    let typingTween = null;
+
+    const counterEl = document.getElementById('slide-counter');
+    const progressFill = document.getElementById('top-progress-fill');
+    const btnPrev = document.getElementById('btn-prev');
+    const btnNext = document.getElementById('btn-next');
+    const notesContent = document.getElementById('notes-content');
+    const overviewGrid = document.getElementById('overview-grid');
+
+    function formatSlideNum(idx) {
+      return `${String(idx + 1).padStart(2, '0')} / ${String(totalSlides).padStart(2, '0')}`;
+    }
+
+    function updateChrome() {
+      counterEl.textContent = formatSlideNum(currentIndex);
+      progressFill.style.width = `${((currentIndex + 1) / totalSlides) * 100}%`;
+      btnPrev.disabled = currentIndex === 0;
+      btnNext.disabled = currentIndex === totalSlides - 1;
+      notesContent.textContent = speakerNotes[currentIndex] || '';
+      document.querySelectorAll('.overview-item').forEach((item, i) => {
+        item.classList.toggle('current', i === currentIndex);
+      });
+    }
+
+    function runSlideExtras(index) {
+      if (index === 0) {
+        const target = document.getElementById('typed-search');
+        if (typingTween) typingTween.kill();
+        target.textContent = '';
+        typingTween = gsap.to(target, {
+          duration: 2.1,
+          text: 'How does Google apply Design Thinking? 🔍',
+          ease: 'none',
+          delay: 0.35
+        });
+      }
+      if (index === 8) {
+        renderRevenueChart();
+        animateOdometers(slides[8]);
+      }
+      if (index === 9) {
+        renderSegmentChart();
+      }
+    }
+
+    function goToSlide(targetIdx) {
+      if (isAnimating || targetIdx < 0 || targetIdx >= totalSlides || targetIdx === currentIndex) return;
+      isAnimating = true;
+
+      const oldSlide = slides[currentIndex];
+      const newSlide = slides[targetIdx];
+      currentIndex = targetIdx;
+      updateChrome();
+
+      const tl = gsap.timeline({
+        onComplete: () => {
+          oldSlide.classList.remove('active');
+          gsap.set(oldSlide, { clearProps: 'transform,opacity,visibility' });
+          isAnimating = false;
+        }
+      });
+
+      tl.to(oldSlide, {
+        scale: 0.96,
+        opacity: 0,
+        duration: 0.32,
+        ease: 'power2.in'
+      }, 0);
+
+      newSlide.classList.add('active');
+      const items = newSlide.querySelectorAll('.anim-item');
+      gsap.set(newSlide, { opacity: 0, y: 28, scale: 1, visibility: 'visible' });
+      gsap.set(items, { opacity: 0, y: 18 });
+
+      tl.to(newSlide, {
+        y: 0,
+        opacity: 1,
+        duration: 0.48,
+        ease: 'power3.out'
+      }, 0.16);
+
+      tl.to(items, {
+        y: 0,
+        opacity: 1,
+        duration: 0.45,
+        stagger: 0.05,
+        ease: 'power3.out',
+        clearProps: 'transform'
+      }, 0.24);
+
+      runSlideExtras(targetIdx);
+    }
+
+    /* ==================== ODOMETER COUNTER ==================== */
+    function animateOdometers(container) {
+      container.querySelectorAll('.odometer').forEach((el) => {
+        const target = parseFloat(el.dataset.target);
+        const decimals = parseInt(el.dataset.decimals || '0', 10);
+        const prefix = el.dataset.prefix || '';
+        const suffix = el.dataset.suffix || '';
+        const obj = { val: 0 };
+        gsap.to(obj, {
+          val: target,
+          duration: 1.25,
+          delay: 0.2,
+          ease: 'power2.out',
+          onUpdate: () => {
+            const formatted = obj.val.toFixed(decimals).replace('.', ',');
+            el.textContent = `${prefix}${formatted}${suffix}`;
+          }
+        });
+      });
+    }
+
+    /* ==================== CHART.JS (DESTROY BEFORE REDRAW) ==================== */
+    function renderRevenueChart() {
+      const ctx = document.getElementById('revenueChartCanvas');
+      if (!ctx) return;
+      if (revenueChart) {
+        revenueChart.destroy();
+        revenueChart = null;
+      }
+      revenueChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: ['Năm tài chính 2024', 'Năm tài chính 2025'],
+          datasets: [{
+            label: 'Tổng doanh thu Alphabet (tỷ USD)',
+            data: [350.018, 402.836],
+            backgroundColor: ['rgba(66, 133, 244, 0.88)', 'rgba(52, 168, 83, 0.90)'],
+            borderColor: ['#4285F4', '#34A853'],
+            borderWidth: 2,
+            borderRadius: 16,
+            barPercentage: 0.52
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: { duration: 900, easing: 'easeOutQuart' },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: '#202124',
+              padding: 14,
+              titleFont: { family: 'Plus Jakarta Sans', size: 16, weight: '700' },
+              bodyFont: { family: 'JetBrains Mono', size: 15 },
+              callbacks: {
+                label: (c) => ` ${c.parsed.y.toFixed(3).replace('.', ',')} tỷ USD`
+              }
+            }
+          },
+          scales: {
+            y: {
+              beginAtZero: true,
+              max: 450,
+              grid: { color: 'rgba(32, 33, 36, 0.06)' },
+              ticks: {
+                font: { family: 'JetBrains Mono', size: 16, weight: '600' },
+                color: '#5F6368',
+                callback: (v) => `${v} tỷ`
+              }
+            },
+            x: {
+              grid: { display: false },
+              ticks: {
+                font: { family: 'Plus Jakarta Sans', size: 19, weight: '700' },
+                color: '#202124'
+              }
+            }
+          }
+        }
+      });
+    }
+
+    function renderSegmentChart() {
+      const ctx = document.getElementById('segmentChartCanvas');
+      if (!ctx) return;
+      if (segmentChart) {
+        segmentChart.destroy();
+        segmentChart = null;
+      }
+      segmentChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: ['Google Services', 'Google Search', 'Google Cloud', 'Quảng cáo YouTube'],
+          datasets: [
+            {
+              label: '2024 (tỷ USD)',
+              data: [304.9, 198.1, 43.2, 36.1],
+              backgroundColor: 'rgba(95, 99, 104, 0.30)',
+              borderColor: '#5F6368',
+              borderWidth: 1.5,
+              borderRadius: 8
+            },
+            {
+              label: '2025 (tỷ USD)',
+              data: [342.7, 224.5, 58.7, 40.4],
+              backgroundColor: ['#FBBC05', '#4285F4', '#34A853', '#EA4335'],
+              borderRadius: 8
+            }
+          ]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: { duration: 900, easing: 'easeOutQuart' },
+          plugins: {
+            legend: {
+              position: 'top',
+              labels: {
+                font: { family: 'Plus Jakarta Sans', size: 16, weight: '600' },
+                color: '#202124',
+                usePointStyle: true,
+                padding: 18
+              }
+            },
+            tooltip: {
+              backgroundColor: '#202124',
+              padding: 12,
+              bodyFont: { family: 'JetBrains Mono', size: 14 },
+              callbacks: {
+                label: (c) => ` ${c.dataset.label}: ${c.parsed.x.toFixed(1).replace('.', ',')} tỷ USD`
+              }
+            }
+          },
+          scales: {
+            x: {
+              beginAtZero: true,
+              max: 380,
+              grid: { color: 'rgba(32, 33, 36, 0.06)' },
+              ticks: {
+                font: { family: 'JetBrains Mono', size: 14, weight: '600' },
+                color: '#5F6368',
+                callback: (v) => `${v}B`
+              }
+            },
+            y: {
+              grid: { display: false },
+              ticks: {
+                font: { family: 'Plus Jakarta Sans', size: 17, weight: '700' },
+                color: '#202124'
+              }
+            }
+          }
+        }
+      });
+    }
+
+    /* ==================== 3D TILT (MAX 3DEG) ==================== */
+    document.querySelectorAll('.card-tilt').forEach((card) => {
+      card.addEventListener('mousemove', (e) => {
+        const rect = card.getBoundingClientRect();
+        const x = (e.clientX - rect.left) / rect.width - 0.5;
+        const y = (e.clientY - rect.top) / rect.height - 0.5;
+        const rotateY = (x * 6).toFixed(2);
+        const rotateX = (-y * 6).toFixed(2);
+        card.style.transform = `perspective(900px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) translateZ(2px)`;
+      });
+      card.addEventListener('mouseleave', () => {
+        card.style.transform = '';
+      });
+    });
+
+    /* ==================== OVERVIEW MODAL & NOTES ==================== */
+    slides.forEach((s, idx) => {
+      const btn = document.createElement('button');
+      btn.className = 'overview-item';
+      btn.innerHTML = `
+        <span class="overview-num">SLIDE ${String(idx + 1).padStart(2, '0')}</span>
+        <span class="overview-title">${s.dataset.title || `Slide ${idx + 1}`}</span>
+        <span class="overview-sec">${s.dataset.section || ''}</span>
+      `;
+      btn.addEventListener('click', () => {
+        toggleOverview(false);
+        goToSlide(idx);
+      });
+      overviewGrid.appendChild(btn);
+    });
+
+    const notesDrawer = document.getElementById('notes-drawer');
+    const btnNotes = document.getElementById('btn-notes');
+    const overviewModal = document.getElementById('overview-modal');
+    const btnOverview = document.getElementById('btn-overview');
+
+    function toggleNotes(force) {
+      const open = typeof force === 'boolean' ? force : !notesDrawer.classList.contains('open');
+      notesDrawer.classList.toggle('open', open);
+      btnNotes.classList.toggle('active', open);
+    }
+
+    function toggleOverview(force) {
+      const open = typeof force === 'boolean' ? force : !overviewModal.classList.contains('open');
+      overviewModal.classList.toggle('open', open);
+      btnOverview.classList.toggle('active', open);
+    }
+
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen().catch(() => {});
+      }
+    }
+
+    /* ==================== EVENT LISTENERS ==================== */
+    btnPrev.addEventListener('click', () => goToSlide(currentIndex - 1));
+    btnNext.addEventListener('click', () => goToSlide(currentIndex + 1));
+    btnNotes.addEventListener('click', () => toggleNotes());
+    document.getElementById('btn-close-notes').addEventListener('click', () => toggleNotes(false));
+    btnOverview.addEventListener('click', () => toggleOverview());
+    document.getElementById('btn-close-overview').addEventListener('click', () => toggleOverview(false));
+    overviewModal.addEventListener('click', (e) => {
+      if (e.target === overviewModal) toggleOverview(false);
+    });
+    document.getElementById('btn-fullscreen').addEventListener('click', toggleFullscreen);
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        toggleOverview(false);
+        toggleNotes(false);
+        return;
+      }
+      if (overviewModal.classList.contains('open')) return;
+      if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
+        e.preventDefault();
+        goToSlide(currentIndex + 1);
+      } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        e.preventDefault();
+        goToSlide(currentIndex - 1);
+      } else if (e.key.toLowerCase() === 'n') {
+        toggleNotes();
+      } else if (e.key.toLowerCase() === 'g') {
+        toggleOverview();
+      } else if (e.key.toLowerCase() === 'f') {
+        toggleFullscreen();
+      }
+    });
+
+    let wheelLock = 0;
+    window.addEventListener('wheel', (e) => {
+      if (overviewModal.classList.contains('open') || notesDrawer.contains(e.target)) return;
+      const now = Date.now();
+      if (now - wheelLock < 520) return;
+      if (Math.abs(e.deltaY) > 24) {
+        wheelLock = now;
+        if (e.deltaY > 0) goToSlide(currentIndex + 1);
+        else goToSlide(currentIndex - 1);
+      }
+    }, { passive: true });
+
+    let touchStartX = 0;
+    window.addEventListener('touchstart', (e) => {
+      touchStartX = e.changedTouches[0].clientX;
+    }, { passive: true });
+
+    window.addEventListener('touchend', (e) => {
+      if (overviewModal.classList.contains('open')) return;
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      if (Math.abs(dx) > 48) {
+        if (dx < 0) goToSlide(currentIndex + 1);
+        else goToSlide(currentIndex - 1);
+      }
+    }, { passive: true });
+
+    /* ==================== INIT ==================== */
+    updateChrome();
+    runSlideExtras(0);
+  </script>
+</body>
+</html>
